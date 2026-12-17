@@ -2,15 +2,696 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>测试页</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的待办</title>
 <style>
-body{font-family:Microsoft YaHei,sans-serif;text-align:center;padding:80px 20px;background:#fdf6f0;color:#333}
-h1{font-size:28px}
-p{color:#888}
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 60px;
+    background: #fbf6f1;
+    color: #3b332b;
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: 1px; }
+  header .sub { color: #9a8f82; font-size: 13px; margin-bottom: 4px; }
+  header .tools { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+  button {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 1px solid #d9cdbf;
+    background: #fff;
+    color: #5a4d40;
+    cursor: pointer;
+  }
+  button:hover { background: #f7efe6; }
+  button.main {
+    background: #c4674b;
+    border-color: #c4674b;
+    color: #fff;
+  }
+  button.main:hover { background: #b15a40; }
+
+  .card {
+    background: #fff;
+    border: 1px solid #ecdfd2;
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 18px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 16px; color: #7d6f60; font-weight: normal; }
+
+  .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  input[type="text"], datetime-local, select, textarea, input[type="datetime-local"] {
+    font-family: inherit; font-size: 14px; color: #3b332b;
+    border: 1px solid #ddd0c2; border-radius: 8px; padding: 8px 10px;
+    background: #fffdfb; outline: none;
+  }
+  input[type="text"]:focus, textarea:focus, select:focus, input[type="datetime-local"]:focus {
+    border-color: #c4674b;
+  }
+  input.title { flex: 1 1 220px; }
+  input[type="datetime-local"] { flex: 0 0 200px; }
+  select.cat { flex: 0 0 110px; }
+  textarea.note { width: 100%; resize: vertical; min-height: 42px; }
+
+  .file-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .file-box label {
+    padding: 7px 14px; border: 1px dashed #d0bfae; border-radius: 8px;
+    cursor: pointer; color: #7d6f60; font-size: 14px; background: #fffdfb;
+  }
+  .file-box input[type="file"] { display: none; }
+  .img-preview { position: relative; display: inline-block; }
+  .img-preview img { height: 54px; width: auto; border-radius: 6px; border: 1px solid #e8dbcd; display: block; }
+  .img-preview span {
+    position: absolute; top: -8px; right: -8px; width: 20px; height: 20px;
+    background: #9b8b7b; color: #fff; border-radius: 50%; font-size: 12px;
+    line-height: 20px; text-align: center; cursor: pointer;
+  }
+
+  .cols { display: flex; gap: 18px; align-items: flex-start; }
+  .list-card { flex: 1 1 auto; }
+  .cal-card { flex: 0 0 330px; }
+
+  .filter-bar {
+    display: none; align-items: center; gap: 10px;
+    background: #f6ebe0; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px;
+    font-size: 13px; color: #8a6d54;
+  }
+  .filter-bar.on { display: flex; }
+  .filter-bar button { margin-left: auto; padding: 3px 10px; font-size: 12px; }
+
+  ul.todos { list-style: none; margin: 0; padding: 0; }
+  ul.todos li {
+    display: flex; gap: 12px; padding: 12px 6px;
+    border-top: 1px solid #f4ece2;
+  }
+  ul.todos li:first-child { border-top: none; }
+  li.done .t-title { text-decoration: line-through; color: #b3a89a; }
+  li.done .t-img { opacity: .45; }
+  .t-check { flex: 0 0 auto; padding-top: 3px; }
+  .t-check input { width: 17px; height: 17px; accent-color: #c4674b; cursor: pointer; }
+  .t-body { flex: 1 1 auto; min-width: 0; }
+  .t-title { font-size: 15px; word-break: break-word; }
+  .t-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 3px; font-size: 12.5px; color: #9a8f82; }
+  .chip { padding: 1px 8px; border-radius: 20px; background: #f1e7db; color: #8a7a68; }
+  .chip.overdue { background: #fbe2de; color: #c0392b; }
+  .chip.soon { background: #fdf0d8; color: #b47d12; }
+  .chip.done { background: #e7f0e5; color: #5a7d56; }
+  .t-note { margin-top: 4px; color: #6f6355; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  .t-img { margin-top: 8px; }
+  .t-img img { max-width: 180px; max-height: 130px; border-radius: 8px; border: 1px solid #e8dbcd; display: block; cursor: zoom-in; }
+  .t-del { flex: 0 0 auto; align-self: flex-start; border: none; background: none; color: #c0b3a4; font-size: 16px; padding: 0 4px; }
+  .t-del:hover { color: #c0392b; background: none; }
+  .empty { color: #a89c8d; text-align: center; padding: 30px 0; }
+
+  /* 日历 */
+  .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .cal-head .m { font-size: 15px; color: #5a4d40; }
+  .cal-head button { padding: 2px 10px; font-size: 14px; }
+  .cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .cal-week div { text-align: center; font-size: 12px; color: #a89c8d; padding: 4px 0; }
+  .cal-grid button {
+    position: relative; height: 40px; padding: 0; border: 1px solid transparent;
+    background: #fdfaf6; border-radius: 8px; font-size: 13px; color: #6f6355;
+  }
+  .cal-grid button:hover { background: #f6ebe0; }
+  .cal-grid button.other { color: #d3c8ba; background: transparent; border: none; cursor: default; }
+  .cal-grid button.today { border-color: #c4674b; color: #c4674b; font-weight: bold; }
+  .cal-grid button.sel { background: #c4674b; color: #fff; }
+  .cal-grid button.sel.today { color: #fff; }
+  .cal-grid button.has-dot::after {
+    content: ""; position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%);
+    width: 5px; height: 5px; border-radius: 50%; background: #c4674b;
+  }
+  .cal-grid button.sel.has-dot::after { background: #fff; }
+  .cal-grid button.over::after { background: #c0392b; }
+  .cal-tip { margin-top: 10px; font-size: 12px; color: #a89c8d; text-align: center; }
+
+  #toast {
+    position: fixed; right: 20px; bottom: 20px; max-width: 320px;
+    display: flex; flex-direction: column; gap: 8px; z-index: 50;
+  }
+  .toast-item {
+    background: #fff; border-left: 4px solid #c4674b; border-radius: 10px;
+    box-shadow: 0 4px 18px rgba(90,70,50,.16); padding: 10px 14px; font-size: 13.5px;
+  }
+
+  #printArea { display: none; }
+
+  @media (max-width: 860px) {
+    .cols { flex-direction: column; }
+    .cal-card { flex: 1 1 auto; width: 100%; }
+  }
+
+  @media print {
+    @page { margin: 14mm 12mm; }
+    body { background: #fff; padding: 0; font-size: 12px; }
+    .no-print, #toast { display: none !important; }
+    #printArea { display: block; }
+    .wrap { display: none; }
+    #printArea h1 { font-size: 20px; margin: 0 0 4px; text-align: center; }
+    #printArea .p-sub { text-align: center; color: #888; font-size: 11px; margin-bottom: 14px; }
+    #printArea table { width: 100%; border-collapse: collapse; }
+    #printArea th, #printArea td { border: 1px solid #bbb; padding: 6px 8px; text-align: left; vertical-align: top; }
+    #printArea th { background: #f2ece5; font-weight: bold; white-space: nowrap; }
+    #printArea td.num { width: 34px; text-align: center; }
+    #printArea td.st { width: 56px; text-align: center; white-space: nowrap; }
+    #printArea td.due { width: 110px; }
+    #printArea td.left { width: 84px; }
+    #printArea td.left, #printArea td.due { white-space: nowrap; }
+    #printArea td.cat { width: 54px; text-align: center; }
+    #printArea tr.done td { color: #999; }
+    #printArea .p-img img { max-width: 110px; max-height: 80px; display: block; margin-top: 4px; }
+    #printArea .p-note { font-size: 11px; color: #555; }
+  }
 </style>
 </head>
 <body>
-<h1>页面已经上线啦</h1>
-<p>如果能看见这行字，说明链接是通的。</p>
+<div class="wrap">
+  <header class="no-print">
+    <div>
+      <h1>我的待办</h1>
+      <div class="sub" id="todayLine"></div>
+    </div>
+    <div class="tools">
+      <button id="btnNotify">开启提醒</button>
+      <button id="btnPdf">导出 PDF</button>
+      <button id="btnBackup">备份</button>
+      <button id="btnRestore">恢复</button>
+      <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
+    </div>
+  </header>
+
+  <section class="card no-print">
+    <h2>加一条</h2>
+    <div class="form-row">
+      <input type="text" id="inTitle" class="title" placeholder="要做什么">
+      <input type="datetime-local" id="inDue" title="截止时间">
+      <select id="inCat" class="cat">
+        <option value="作业">作业</option>
+        <option value="拍摄">拍摄</option>
+        <option value="生活">生活</option>
+        <option value="其他">其他</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <textarea id="inNote" class="note" placeholder="备注（可不填）"></textarea>
+    </div>
+    <div class="form-row" style="align-items:center; margin-bottom:0">
+      <div class="file-box">
+        <label for="inImg">添加图片</label>
+        <input type="file" id="inImg" accept="image/*">
+        <span id="imgPreviewBox"></span>
+      </div>
+      <button class="main" id="btnAdd" style="margin-left:auto">添加</button>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section class="card list-card">
+      <h2>清单</h2>
+      <div class="filter-bar" id="filterBar">
+        <span id="filterText"></span>
+        <button id="btnClearFilter">看全部</button>
+      </div>
+      <ul class="todos" id="todoList"></ul>
+    </section>
+
+    <section class="card cal-card no-print">
+      <div class="cal-head">
+        <button id="prevM">‹</button>
+        <div class="m" id="calTitle"></div>
+        <button id="nextM">›</button>
+      </div>
+      <div class="cal-week">
+        <div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div><div>日</div>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-tip">圆点是有事的日期，点日期只看那天</div>
+    </section>
+  </div>
+</div>
+
+<div id="printArea"></div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  var KEY = "todo_list_v1";
+  var NOTIFIED_KEY = "todo_notified_v1";
+  var todos = [];
+  var filterDate = null;
+  var calYear, calMonth;
+  var pendingImg = null;
+
+  // ---------- 存储 ----------
+  function load() {
+    try {
+      todos = JSON.parse(localStorage.getItem(KEY) || "[]");
+      if (!Array.isArray(todos)) todos = [];
+    } catch (e) { todos = []; }
+  }
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(todos));
+    } catch (e) {
+      alert("存不进去了。图片占的地方可能满了，删掉一些带图的待办再试。");
+    }
+  }
+
+  // ---------- 小工具 ----------
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function dateKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function parseDue(s) { if (!s) return null; var d = new Date(s); return isNaN(d.getTime()) ? null : d; }
+  function fmtDue(d) {
+    if (!d) return "不限时间";
+    return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function daysLeft(due) {
+    if (!due) return { text: "", cls: "" };
+    var diff = due.getTime() - Date.now();
+    if (diff < 0) {
+      var od = Math.floor(-diff / 86400000);
+      return { text: od >= 1 ? "过期 " + od + " 天" : "已过期", cls: "overdue" };
+    }
+    if (diff < 3600000) return { text: "不到 1 小时", cls: "soon" };
+    if (diff < 86400000) return { text: "剩 " + Math.floor(diff / 3600000) + " 小时", cls: "soon" };
+    var days = Math.floor(diff / 86400000);
+    return { text: "剩 " + days + " 天", cls: days <= 2 ? "soon" : "" };
+  }
+
+  // ---------- 列表 ----------
+  function renderList() {
+    var list = document.getElementById("todoList");
+    var arr = todos.slice();
+    if (filterDate) arr = arr.filter(function (t) { var d = parseDue(t.due); return d && dateKey(d) === filterDate; });
+
+    arr.sort(function (a, b) {
+      if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+      var da = parseDue(a.due), db = parseDue(b.due);
+      if (da && db) return da - db;
+      if (da) return -1;
+      if (db) return 1;
+      return (b.created || 0) - (a.created || 0);
+    });
+
+    list.innerHTML = "";
+    if (!arr.length) {
+      list.innerHTML = '<div class="empty">还没有待办，在上面加一条。</div>';
+      return;
+    }
+    arr.forEach(function (t) {
+      var li = document.createElement("li");
+      if (t.done) li.className = "done";
+      var due = parseDue(t.due);
+      var dl = daysLeft(due);
+
+      var check = document.createElement("div");
+      check.className = "t-check";
+      var cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = !!t.done;
+      cb.onchange = function () { t.done = cb.checked; save(); render(); };
+      check.appendChild(cb);
+
+      var body = document.createElement("div");
+      body.className = "t-body";
+
+      var title = document.createElement("div");
+      title.className = "t-title";
+      title.textContent = t.title || "（没写内容）";
+      body.appendChild(title);
+
+      var meta = document.createElement("div");
+      meta.className = "t-meta";
+      var s1 = document.createElement("span"); s1.textContent = "⏰ " + fmtDue(due);
+      meta.appendChild(s1);
+      if (!t.done && dl.text) {
+        var chip = document.createElement("span");
+        chip.className = "chip " + dl.cls;
+        chip.textContent = dl.text;
+        meta.appendChild(chip);
+      }
+      if (t.done) {
+        var c2 = document.createElement("span"); c2.className = "chip done"; c2.textContent = "已完成";
+        meta.appendChild(c2);
+      }
+      if (t.cat) {
+        var c3 = document.createElement("span"); c3.className = "chip"; c3.textContent = t.cat;
+        meta.appendChild(c3);
+      }
+      body.appendChild(meta);
+
+      if (t.note) {
+        var note = document.createElement("div");
+        note.className = "t-note";
+        note.textContent = t.note;
+        body.appendChild(note);
+      }
+      if (t.img) {
+        var im = document.createElement("div");
+        im.className = "t-img";
+        var img = document.createElement("img");
+        img.src = t.img;
+        img.onclick = function () { var w = window.open(); if (w) w.document.write('<img src="' + t.img + '" style="max-width:100%">'); };
+        im.appendChild(img);
+        body.appendChild(im);
+      }
+
+      var del = document.createElement("button");
+      del.className = "t-del"; del.title = "删除"; del.textContent = "×";
+      del.onclick = function () {
+        if (!confirm("删掉「" + (t.title || "这条") + "」？")) return;
+        todos = todos.filter(function (x) { return x.id !== t.id; });
+        save(); render();
+      };
+
+      li.appendChild(check); li.appendChild(body); li.appendChild(del);
+      list.appendChild(li);
+    });
+  }
+
+  // ---------- 日历 ----------
+  function renderCal() {
+    var title = document.getElementById("calTitle");
+    var grid = document.getElementById("calGrid");
+    title.textContent = calYear + " 年 " + (calMonth + 1) + " 月";
+
+    var first = new Date(calYear, calMonth, 1);
+    var startCol = (first.getDay() + 6) % 7; // 周一为第一列
+    var daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    var prevDays = new Date(calYear, calMonth, 0).getDate();
+
+    // 每天是否有事、是否过期
+    var marks = {};
+    todos.forEach(function (t) {
+      if (t.done) return;
+      var d = parseDue(t.due);
+      if (!d) return;
+      var k = dateKey(d);
+      if (!marks[k]) marks[k] = { n: 0, over: false };
+      marks[k].n++;
+      if (d.getTime() < Date.now()) marks[k].over = true;
+    });
+
+    grid.innerHTML = "";
+    var todayK = dateKey(new Date());
+    var total = Math.ceil((startCol + daysInMonth) / 7) * 7;
+    for (var i = 0; i < total; i++) {
+      var btn = document.createElement("button");
+      var dayNum, y = calYear, m = calMonth;
+      if (i < startCol) {
+        dayNum = prevDays - startCol + i + 1;
+        btn.className = "other";
+        btn.textContent = dayNum;
+        grid.appendChild(btn);
+        continue;
+      }
+      if (i >= startCol + daysInMonth) {
+        dayNum = i - startCol - daysInMonth + 1;
+        btn.className = "other";
+        btn.textContent = dayNum;
+        grid.appendChild(btn);
+        continue;
+      }
+      dayNum = i - startCol + 1;
+      btn.textContent = dayNum;
+      var k = y + "-" + pad(m + 1) + "-" + pad(dayNum);
+      if (k === todayK) btn.className = "today";
+      if (marks[k]) { btn.className += " has-dot"; if (marks[k].over) btn.className += " over"; }
+      if (filterDate === k) btn.className += " sel";
+      (function (kk) {
+        btn.onclick = function () {
+          filterDate = (filterDate === kk) ? null : kk;
+          render();
+        };
+      })(k);
+      grid.appendChild(btn);
+    }
+  }
+
+  function renderFilterBar() {
+    var bar = document.getElementById("filterBar");
+    if (filterDate) {
+      var p = filterDate.split("-");
+      document.getElementById("filterText").textContent = "只看 " + p[1] + " 月 " + p[2] + " 日";
+      bar.classList.add("on");
+    } else {
+      bar.classList.remove("on");
+    }
+  }
+
+  // ---------- 渲染入口 ----------
+  function render() {
+    renderList();
+    renderCal();
+    renderFilterBar();
+    checkOverdueTitle();
+  }
+
+  function checkOverdueTitle() {
+    var n = todos.filter(function (t) {
+      var d = parseDue(t.due);
+      return !t.done && d && d.getTime() < Date.now();
+    }).length;
+    document.title = n ? "(" + n + ") 我的待办" : "我的待办";
+  }
+
+  // ---------- 添加 ----------
+  function compressImage(file, cb) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var maxW = 640, scale = Math.min(1, maxW / img.width);
+        var w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+        var canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        cb(canvas.toDataURL("image/jpeg", 0.72));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function addTodo() {
+    var titleEl = document.getElementById("inTitle");
+    var title = titleEl.value.trim();
+    if (!title) { titleEl.focus(); return; }
+    var dueStr = document.getElementById("inDue").value;
+    var t = {
+      id: uid(),
+      title: title,
+      note: document.getElementById("inNote").value.trim(),
+      due: dueStr ? dueStr + ":00" : "",
+      cat: document.getElementById("inCat").value,
+      img: pendingImg || null,
+      done: false,
+      created: Date.now()
+    };
+    todos.push(t);
+    save();
+    titleEl.value = "";
+    document.getElementById("inDue").value = "";
+    document.getElementById("inNote").value = "";
+    pendingImg = null;
+    document.getElementById("imgPreviewBox").innerHTML = "";
+    document.getElementById("inImg").value = "";
+    var d = parseDue(t.due);
+    if (d) { calYear = d.getFullYear(); calMonth = d.getMonth(); }
+    filterDate = null;
+    render();
+  }
+
+  // ---------- 提醒 ----------
+  function tick() {
+    var now = Date.now();
+    var notified = {};
+    try { notified = JSON.parse(localStorage.getItem(NOTIFIED_KEY) || "{}"); } catch (e) {}
+    var changed = false;
+
+    todos.forEach(function (t) {
+      if (t.done) return;
+      var d = parseDue(t.due);
+      if (!d) return;
+      var diff = d.getTime() - now;
+      var key = t.id + "|" + t.due;
+      if (diff <= 3600000 && diff > -600000 && !notified[key]) {
+        notified[key] = 1; changed = true;
+        var msg = "「" + t.title + "」" + (diff <= 0 ? "到点了" : "还有 " + Math.max(1, Math.round(diff / 60000)) + " 分钟") + "（" + fmtDue(d) + "）";
+        showToast(msg);
+        if ("Notification" in window && Notification.permission === "granted") {
+          try { new Notification("我的待办", { body: msg }); } catch (e) {}
+        }
+      }
+    });
+    if (changed) {
+      try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(notified)); } catch (e) {}
+    }
+  }
+
+  function showToast(msg) {
+    var box = document.getElementById("toast");
+    var el = document.createElement("div");
+    el.className = "toast-item";
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(function () { el.remove(); }, 8000);
+  }
+
+  // ---------- PDF（打印另存） ----------
+  function buildPrint() {
+    var area = document.getElementById("printArea");
+    var now = new Date();
+    var dstr = now.getFullYear() + " 年 " + (now.getMonth() + 1) + " 月 " + now.getDate() + " 日 "
+      + pad(now.getHours()) + ":" + pad(now.getMinutes());
+
+    var arr = todos.slice().sort(function (a, b) {
+      if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+      var da = parseDue(a.due), db = parseDue(b.due);
+      if (da && db) return da - db;
+      if (da) return -1;
+      if (db) return 1;
+      return 0;
+    });
+
+    var rows = "";
+    arr.forEach(function (t, i) {
+      var due = parseDue(t.due);
+      var dl = daysLeft(due);
+      var st = t.done ? "已完成" : (dl.cls === "overdue" ? "已过期" : "待办");
+      var leftTxt = t.done || !dl.text ? "" : dl.text;
+      var note = (t.note || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      var img = t.img ? '<div class="p-img"><img src="' + t.img + '"></div>' : "";
+      rows += '<tr' + (t.done ? ' class="done"' : '') + '>'
+        + '<td class="num">' + (i + 1) + '</td>'
+        + '<td class="st">' + st + '</td>'
+        + '<td>' + (t.title || "").replace(/</g, "&lt;") + img + '</td>'
+        + '<td class="due">' + fmtDue(due) + '</td>'
+        + '<td class="left">' + leftTxt + '</td>'
+        + '<td class="cat">' + (t.cat || "") + '</td>'
+        + '<td class="p-note">' + note + '</td>'
+        + '</tr>';
+    });
+
+    area.innerHTML = '<h1>我的待办清单</h1>'
+      + '<div class="p-sub">导出时间：' + dstr + '　共 ' + arr.length + ' 条</div>'
+      + '<table><thead><tr><th>序号</th><th>状态</th><th>内容</th><th>截止时间</th><th>剩余</th><th>分类</th><th>备注</th></tr></thead>'
+      + '<tbody>' + (rows || '<tr><td colspan="7">（空）</td></tr>') + '</tbody></table>';
+  }
+
+  function exportPdf() {
+    buildPrint();
+    window.print();
+  }
+
+  // ---------- 备份 ----------
+  function exportBackup() {
+    var blob = new Blob([JSON.stringify({ version: 1, exported: new Date().toISOString(), todos: todos }, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    var d = new Date();
+    a.download = "待办备份_" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + ".json";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
+  function importBackup(file) {
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var obj = JSON.parse(r.result);
+        var arr = Array.isArray(obj) ? obj : obj.todos;
+        if (!Array.isArray(arr)) throw new Error("格式不对");
+        if (!confirm("导入 " + arr.length + " 条？现在清单里的 " + todos.length + " 条会被替换。")) return;
+        todos = arr;
+        save(); render();
+        alert("导入完成，共 " + arr.length + " 条。");
+      } catch (e) {
+        alert("这个文件读不了，可能不是这里导出的备份。");
+      }
+    };
+    r.readAsText(file);
+  }
+
+  // ---------- 启动 ----------
+  function init() {
+    load();
+    var now = new Date();
+    calYear = now.getFullYear();
+    calMonth = now.getMonth();
+    document.getElementById("todayLine").textContent =
+      now.getFullYear() + " 年 " + (now.getMonth() + 1) + " 月 " + now.getDate() + " 日　星期"
+      + "日一二三四五六".charAt(now.getDay());
+
+    document.getElementById("btnAdd").onclick = addTodo;
+    document.getElementById("inTitle").addEventListener("keydown", function (e) { if (e.key === "Enter") addTodo(); });
+
+    document.getElementById("inImg").onchange = function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      compressImage(f, function (dataUrl) {
+        pendingImg = dataUrl;
+        document.getElementById("imgPreviewBox").innerHTML =
+          '<span class="img-preview"><img src="' + dataUrl + '"><span title="去掉这张图">×</span></span>';
+        document.querySelector(".img-preview span").onclick = function () {
+          pendingImg = null;
+          document.getElementById("imgPreviewBox").innerHTML = "";
+          document.getElementById("inImg").value = "";
+        };
+      });
+    };
+
+    document.getElementById("prevM").onclick = function () {
+      calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; } render();
+    };
+    document.getElementById("nextM").onclick = function () {
+      calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; } render();
+    };
+    document.getElementById("btnClearFilter").onclick = function () { filterDate = null; render(); };
+
+    document.getElementById("btnPdf").onclick = exportPdf;
+    document.getElementById("btnBackup").onclick = exportBackup;
+    document.getElementById("btnRestore").onclick = function () { document.getElementById("restoreFile").click(); };
+    document.getElementById("restoreFile").onchange = function () { if (this.files[0]) { importBackup(this.files[0]); this.value = ""; } };
+
+    document.getElementById("btnNotify").onclick = function () {
+      if (!("Notification" in window)) { alert("这个浏览器不支持通知，到时候用页面上的提示代替。"); return; }
+      Notification.requestPermission().then(function (p) {
+        document.getElementById("btnNotify").textContent = p === "granted" ? "提醒已开" : "开启提醒";
+      });
+    };
+
+    render();
+    setInterval(function () { tick(); render(); }, 30000);
+    tick();
+  }
+
+  // 导出接口（方便以后改，不给外部用）
+  window.__todoApp = {
+    add: function (t) { todos.push(t); save(); render(); },
+    all: function () { return todos; },
+    clear: function () { todos = []; save(); render(); }
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+</script>
 </body>
 </html>

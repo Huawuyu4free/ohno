@@ -22,7 +22,7 @@
     position: fixed;
     top: 0; left: 0; right: 0; bottom: 0;
     background: url("bg.jpg") center 20% / cover no-repeat;
-    opacity: 0.18;
+    opacity: 0.32;
     pointer-events: none;
     z-index: -1;
   }
@@ -202,6 +202,7 @@
       <button id="btnNotify">开启提醒</button>
       <button id="btnPdf">导出 PDF</button>
       <button id="btnIcs">导出日历</button>
+      <button id="btnJpg">导出图片</button>
       <button id="btnBackup">备份</button>
       <button id="btnRestore">恢复</button>
       <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
@@ -612,6 +613,179 @@
     window.print();
   }
 
+  // ---------- 导出图片（JPG） ----------
+  function sortedTodos() {
+    return todos.slice().sort(function (a, b) {
+      if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+      var da = parseDue(a.due), db = parseDue(b.due);
+      if (da && db) return da - db;
+      if (da) return -1;
+      if (db) return 1;
+      return 0;
+    });
+  }
+  function wrapLines(ctx, text, maxW) {
+    var out = [];
+    String(text || "").split(/\r?\n/).forEach(function (para) {
+      if (!para) { out.push(""); return; }
+      var line = "";
+      for (var i = 0; i < para.length; i++) {
+        var ch = para.charAt(i);
+        if (ctx.measureText(line + ch).width > maxW && line) { out.push(line); line = ch; }
+        else line += ch;
+      }
+      if (line) out.push(line);
+    });
+    return out;
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function loadImg(src) {
+    return new Promise(function (resolve) {
+      var im = new Image();
+      im.onload = function () { resolve(im); };
+      im.onerror = function () { resolve(null); };
+      im.src = src;
+    });
+  }
+  function drawListCanvas() {
+    var arr = sortedTodos();
+    // 先把图片都加载好
+    return Promise.all(arr.map(function (t) { return t.img ? loadImg(t.img) : Promise.resolve(null); })).then(function (imgs) {
+      var S = 2, W = 760, PAD = 40;
+      var c = document.createElement("canvas");
+      var ctx = c.getContext("2d");
+      var titleFont = "bold 19px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+      var metaFont = "13px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+      var noteFont = "14px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+
+      // 量高度
+      var blocks = [];
+      var total = 92;
+      arr.forEach(function (t, i) {
+        var d = parseDue(t.due), dl = daysLeft(d);
+        var st = t.done ? "已完成" : (dl.cls === "overdue" ? "已过期" : "待办");
+        ctx.font = titleFont;
+        var tl = wrapLines(ctx, t.title || "（没写内容）", W - PAD * 2 - 70);
+        ctx.font = noteFont;
+        var nl = t.note ? wrapLines(ctx, t.note, W - PAD * 2 - 32) : [];
+        var iw = 0, ih = 0, im = imgs[i];
+        if (im) {
+          var sc = Math.min(1, 240 / im.width, 170 / im.height);
+          iw = Math.round(im.width * sc); ih = Math.round(im.height * sc);
+        }
+        var h = 26 + tl.length * 27 + 24 + nl.length * 22 + (ih ? ih + 12 : 0) + 22;
+        blocks.push({ t: t, i: i, st: st, dl: dl, due: d, tl: tl, nl: nl, im: im, iw: iw, ih: ih, h: h });
+        total += h;
+      });
+      total += 56;
+
+      c.width = W * S; c.height = total * S;
+      ctx.scale(S, S);
+      ctx.fillStyle = "#fffdfb";
+      ctx.fillRect(0, 0, W, total);
+      ctx.fillStyle = "#8c2f2d";
+      ctx.fillRect(0, 0, W, 6);
+
+      ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = "#2b2530";
+      ctx.font = "bold 28px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+      ctx.fillText("我的待办清单", PAD, 54);
+      var now = new Date();
+      ctx.fillStyle = "#9a8f82";
+      ctx.font = "13px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+      ctx.fillText("导出时间 " + now.getFullYear() + "." + pad(now.getMonth() + 1) + "." + pad(now.getDate())
+        + "   共 " + arr.length + " 条", PAD, 78);
+      if (!arr.length) {
+        ctx.fillStyle = "#a89c8d";
+        ctx.font = "15px 'Microsoft YaHei', sans-serif";
+        ctx.fillText("（清单是空的）", PAD, 130);
+      }
+
+      var yy = 92;
+      blocks.forEach(function (b) {
+        var t = b.t;
+        // 序号
+        ctx.fillStyle = t.done ? "#b9b0a6" : "#8c2f2d";
+        ctx.beginPath(); ctx.arc(PAD + 11, yy + 18, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 13px 'Microsoft YaHei', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(String(b.i + 1), PAD + 11, yy + 22.5);
+        ctx.textAlign = "left";
+
+        // 状态小标签
+        ctx.font = metaFont;
+        var sw = ctx.measureText(b.st).width + 18;
+        roundRect(ctx, W - PAD - sw, yy + 6, sw, 22, 11);
+        ctx.fillStyle = t.done ? "#e7f0e5" : (b.st === "已过期" ? "#fbe2de" : "#f1e7db");
+        ctx.fill();
+        ctx.fillStyle = t.done ? "#5a7d56" : (b.st === "已过期" ? "#c0392b" : "#8a7a68");
+        ctx.fillText(b.st, W - PAD - sw + 9, yy + 21);
+
+        // 标题
+        ctx.fillStyle = t.done ? "#b3a89a" : "#2b2530";
+        ctx.font = titleFont;
+        var ty = yy + 24;
+        b.tl.forEach(function (ln) { ctx.fillText(ln, PAD + 32, ty); ty += 27; });
+
+        // 时间行
+        ctx.font = metaFont;
+        ctx.fillStyle = "#8d8173";
+        var meta = fmtDue(b.due);
+        if (!t.done && b.dl.text) meta += "   " + b.dl.text;
+        if (t.cat) meta += "   " + t.cat;
+        ctx.fillText(meta, PAD + 32, ty + 4);
+        ty += 24;
+
+        // 备注
+        if (b.nl.length) {
+          ctx.fillStyle = "#6f6355";
+          ctx.font = noteFont;
+          b.nl.forEach(function (ln) { ctx.fillText(ln, PAD + 32, ty + 2); ty += 22; });
+          ty += 4;
+        }
+        // 图片
+        if (b.im) {
+          ctx.drawImage(b.im, PAD + 32, ty + 2, b.iw, b.ih);
+          ty += b.ih + 12;
+        }
+        // 分隔线
+        ctx.strokeStyle = "#f0e7db";
+        ctx.beginPath();
+        ctx.moveTo(PAD, yy + b.h - 12);
+        ctx.lineTo(W - PAD, yy + b.h - 12);
+        ctx.stroke();
+        yy += b.h;
+      });
+
+      ctx.fillStyle = "#b3a89a";
+      ctx.font = "12px 'Microsoft YaHei', sans-serif";
+      ctx.fillText("由 我的待办 导出", PAD, yy + 26);
+      return c;
+    });
+  }
+  function exportJpg() {
+    drawListCanvas().then(function (c) {
+      c.toBlob(function (blob) {
+        if (!blob) { alert("图片生成失败，换个浏览器试试。"); return; }
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        var d = new Date();
+        a.download = "我的待办清单_" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + ".jpg";
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        showToast("已导出图片。手机上保存后，在相册里能看到。");
+      }, "image/jpeg", 0.92);
+    });
+  }
   // ---------- 日历（.ics） ----------
   function escIcs(s) {
     return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
@@ -723,6 +897,7 @@
 
     document.getElementById("btnPdf").onclick = exportPdf;
     document.getElementById("btnIcs").onclick = exportIcs;
+    document.getElementById("btnJpg").onclick = exportJpg;
     document.getElementById("btnBackup").onclick = exportBackup;
     document.getElementById("btnRestore").onclick = function () { document.getElementById("restoreFile").click(); };
     document.getElementById("restoreFile").onchange = function () { if (this.files[0]) { importBackup(this.files[0]); this.value = ""; } };

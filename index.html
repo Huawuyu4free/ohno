@@ -190,6 +190,7 @@
     <div class="tools">
       <button id="btnNotify">开启提醒</button>
       <button id="btnPdf">导出 PDF</button>
+      <button id="btnIcs">导出日历</button>
       <button id="btnBackup">备份</button>
       <button id="btnRestore">恢复</button>
       <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
@@ -600,6 +601,50 @@
     window.print();
   }
 
+  // ---------- 日历（.ics） ----------
+  function escIcs(s) {
+    return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  }
+  function toIcsDate(d) {
+    return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + "T"
+      + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + "Z";
+  }
+  function buildIcs() {
+    var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//wodetodo//CN", "CALSCALE:GREGORIAN"];
+    var n = 0;
+    todos.forEach(function (t) {
+      if (t.done) return;
+      var d = parseDue(t.due);
+      if (!d) return;
+      n++;
+      lines.push("BEGIN:VEVENT");
+      lines.push("UID:" + t.id + "@todo");
+      lines.push("DTSTAMP:" + toIcsDate(new Date()));
+      lines.push("DTSTART:" + toIcsDate(d));
+      lines.push("SUMMARY:" + escIcs(t.title));
+      if (t.note) lines.push("DESCRIPTION:" + escIcs(t.note));
+      lines.push("BEGIN:VALARM");
+      lines.push("TRIGGER:-PT30M");
+      lines.push("ACTION:DISPLAY");
+      lines.push("DESCRIPTION:" + escIcs(t.title));
+      lines.push("END:VALARM");
+      lines.push("END:VEVENT");
+    });
+    lines.push("END:VCALENDAR");
+    return { text: lines.join("\r\n"), n: n };
+  }
+  function exportIcs() {
+    var r = buildIcs();
+    if (!r.n) { alert("还没有带截止时间的待办。先把截止时间填上再导出。"); return; }
+    var blob = new Blob([r.text], { type: "text/calendar;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "我的待办.ics";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    showToast("导出 " + r.n + " 条，打开「我的待办.ics」用手机日历打开导入");
+  }
+
   // ---------- 备份 ----------
   function exportBackup() {
     var blob = new Blob([JSON.stringify({ version: 1, exported: new Date().toISOString(), todos: todos }, null, 2)], { type: "application/json" });
@@ -666,6 +711,7 @@
     document.getElementById("btnClearFilter").onclick = function () { filterDate = null; render(); };
 
     document.getElementById("btnPdf").onclick = exportPdf;
+    document.getElementById("btnIcs").onclick = exportIcs;
     document.getElementById("btnBackup").onclick = exportBackup;
     document.getElementById("btnRestore").onclick = function () { document.getElementById("restoreFile").click(); };
     document.getElementById("restoreFile").onchange = function () { if (this.files[0]) { importBackup(this.files[0]); this.value = ""; } };

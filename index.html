@@ -152,6 +152,30 @@
   .cal-grid button.over::after { background: #c0392b; }
   .cal-tip { margin-top: 10px; font-size: 12px; color: #a89c8d; text-align: center; }
 
+  .modal-mask {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(43, 37, 48, .38);
+    display: none; align-items: center; justify-content: center;
+    padding: 16px; z-index: 100;
+  }
+  .modal-mask.on { display: flex; }
+  .modal {
+    background: #fffdfb; border-radius: 16px; width: 100%; max-width: 560px;
+    padding: 20px; box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+    max-height: 90vh; overflow: auto; position: relative;
+  }
+  .modal h3 { margin: 0 0 8px; font-size: 17px; }
+  .modal p { margin: 8px 0; font-size: 13px; color: #8d8173; line-height: 1.6; }
+  .modal textarea {
+    width: 100%; min-height: 90px; font-size: 12px; line-height: 1.5;
+    border: 1px solid #ddd0c2; border-radius: 8px; padding: 8px;
+    font-family: Consolas, "Microsoft YaHei", monospace; word-break: break-all;
+    background: #fffdfb; color: #3b332b;
+  }
+  .modal .row { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; align-items: center; }
+  .modal .close { position: absolute; top: 12px; right: 12px; padding: 4px 10px; }
+  .modal .meta { font-size: 12px; color: #8d8173; }
+
   #toast {
     position: fixed; right: 20px; bottom: 20px; max-width: 320px;
     display: flex; flex-direction: column; gap: 8px; z-index: 50;
@@ -203,6 +227,7 @@
       <button id="btnPdf">导出 PDF</button>
       <button id="btnIcs">导出日历</button>
       <button id="btnJpg">导出图片</button>
+      <button id="btnSync">同步码</button>
       <button id="btnBackup">备份</button>
       <button id="btnRestore">恢复</button>
       <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
@@ -261,6 +286,24 @@
 
 <div id="printArea"></div>
 <div id="toast"></div>
+<div class="modal-mask" id="syncMask">
+  <div class="modal">
+    <button class="close" id="syncClose">关闭</button>
+    <h3>手动同步（同步码）</h3>
+    <p>第 1 步：把这串码发给另一台设备，微信发到文件传输助手就行。</p>
+    <textarea id="syncOut" readonly></textarea>
+    <div class="row">
+      <button id="syncCopy">复制这串码</button>
+      <span class="meta" id="syncLen"></span>
+    </div>
+    <p>第 2 步：在另一台设备打开这个页面点「同步码」，把码粘到下面，再点「合并进来」。</p>
+    <textarea id="syncIn" placeholder="在这里粘贴对方发来的同步码"></textarea>
+    <div class="row">
+      <button class="main" id="syncMerge">合并进来</button>
+    </div>
+    <p>码里只带文字、时间、分类，不带图片。合并不会删掉两边已有的东西。</p>
+  </div>
+</div>
 
 <script>
 (function () {
@@ -338,7 +381,7 @@
       check.className = "t-check";
       var cb = document.createElement("input");
       cb.type = "checkbox"; cb.checked = !!t.done;
-      cb.onchange = function () { t.done = cb.checked; save(); render(); };
+      cb.onchange = function () { t.done = cb.checked; t.updated = Date.now(); save(); render(); };
       check.appendChild(cb);
 
       var body = document.createElement("div");
@@ -515,7 +558,8 @@
       cat: document.getElementById("inCat").value,
       img: pendingImg || null,
       done: false,
-      created: Date.now()
+      created: Date.now(),
+      updated: Date.now()
     };
     todos.push(t);
     save();
@@ -830,6 +874,73 @@
     showToast("导出 " + r.n + " 条，打开「我的待办.ics」用手机日历打开导入");
   }
 
+  // ---------- 同步码 ----------
+  function makeSyncCode() {
+    var arr = todos.map(function (t) {
+      return [t.id, t.title || "", t.note || "", t.due || "", t.cat || "", t.done ? 1 : 0, t.updated || t.created || 0];
+    });
+    var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(arr))));
+    return "TDS1:" + b64;
+  }
+  function readSyncCode(code) {
+    code = String(code || "").replace(/\s+/g, "");
+    if (code.indexOf("TDS1:") === 0) code = code.slice(5);
+    var json = decodeURIComponent(escape(atob(code)));
+    var arr = JSON.parse(json);
+    if (!Array.isArray(arr)) throw new Error("bad");
+    return arr.map(function (r) {
+      return {
+        id: String(r[0]), title: String(r[1] || ""), note: String(r[2] || ""),
+        due: String(r[3] || ""), cat: String(r[4] || ""), done: !!r[5],
+        updated: Number(r[6]) || 0, img: null, created: Number(r[6]) || 0
+      };
+    });
+  }
+  function mergeTodos(incoming) {
+    var added = 0, updated = 0;
+    incoming.forEach(function (it) {
+      var cur = null;
+      for (var i = 0; i < todos.length; i++) { if (todos[i].id === it.id) { cur = todos[i]; break; } }
+      if (!cur) { todos.push(it); added++; }
+      else if ((it.updated || 0) > (cur.updated || cur.created || 0)) {
+        it.img = cur.img || null;
+        it.created = cur.created || it.created;
+        todos[todos.indexOf(cur)] = it;
+        updated++;
+      }
+    });
+    if (added || updated) { save(); render(); }
+    return { added: added, updated: updated, total: todos.length };
+  }
+  function openSync() {
+    var code = makeSyncCode();
+    document.getElementById("syncOut").value = code;
+    document.getElementById("syncLen").textContent = "共 " + todos.length + " 条，" + code.length + " 个字";
+    document.getElementById("syncIn").value = "";
+    document.getElementById("syncMask").classList.add("on");
+  }
+  function closeSync() { document.getElementById("syncMask").classList.remove("on"); }
+  function copySync() {
+    var ta = document.getElementById("syncOut");
+    ta.select();
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(ta.value).then(function () { showToast("已复制，去微信发给文件传输助手"); }, function () {});
+    }
+    try { document.execCommand("copy"); } catch (e) {}
+  }
+  function doMerge() {
+    var val = document.getElementById("syncIn").value;
+    if (!val.trim()) { alert("先把对方发来的码粘到下面的框里。"); return; }
+    try {
+      var arr = readSyncCode(val);
+      var r = mergeTodos(arr);
+      alert("合并好了。新增 " + r.added + " 条，更新 " + r.updated + " 条，现在共 " + r.total + " 条。");
+      closeSync();
+    } catch (e) {
+      alert("这串码读不了，可能复制得不全。整串重新复制一次试试。");
+    }
+  }
+
   // ---------- 备份 ----------
   function exportBackup() {
     var blob = new Blob([JSON.stringify({ version: 1, exported: new Date().toISOString(), todos: todos }, null, 2)], { type: "application/json" });
@@ -898,6 +1009,11 @@
     document.getElementById("btnPdf").onclick = exportPdf;
     document.getElementById("btnIcs").onclick = exportIcs;
     document.getElementById("btnJpg").onclick = exportJpg;
+    document.getElementById("btnSync").onclick = openSync;
+    document.getElementById("syncClose").onclick = closeSync;
+    document.getElementById("syncCopy").onclick = copySync;
+    document.getElementById("syncMerge").onclick = doMerge;
+    document.getElementById("syncMask").onclick = function (e) { if (e.target === this) closeSync(); };
     document.getElementById("btnBackup").onclick = exportBackup;
     document.getElementById("btnRestore").onclick = function () { document.getElementById("restoreFile").click(); };
     document.getElementById("restoreFile").onchange = function () { if (this.files[0]) { importBackup(this.files[0]); this.value = ""; } };

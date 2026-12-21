@@ -410,6 +410,7 @@
       .then(function (r) { return r.text(); })
       .then(function () {
         pushing = false;
+        var m = syncMeta(); m.seeded = true; setSyncMeta(m);
         showSyncState("已同步");
         if (pendingPush) { pendingPush = false; pushSync(); }
       })
@@ -420,31 +421,60 @@
     clearTimeout(pushTimer);
     pushTimer = setTimeout(pushSync, 1200);
   }
+  function normItem(r) {
+    var o = { id: r.id, title: r.title || "", note: r.note || "", due: r.due || "", cat: r.cat || "", done: !!r.done };
+    if (r.doneAt) o.doneAt = r.doneAt;
+    return o;
+  }
+  function firstMerge(local, remote) {
+    var map = {}, order = [];
+    local.concat(remote).forEach(function (x) {
+      if (!x || !x.id) return;
+      if (!map[x.id]) order.push(x.id);
+      map[x.id] = x;
+    });
+    return order.map(function (id) { return map[id]; });
+  }
   function pullSync() {
     if (pushing || pendingPush) return;
     fetch(SYNC_URL + "?x=" + Date.now())
       .then(function (r) { return r.text(); })
       .then(function (txt) {
-        var remote;
-        try { remote = JSON.parse(txt); } catch (e) { return; }
-        if (!remote || !remote.items || typeof remote.t !== "number") return;
+        var remote = null;
+        try { remote = JSON.parse(txt); } catch (e) {}
         var meta = syncMeta();
-        if (remote.t <= (meta.updatedAt || 0)) return;
-        var imgById = {};
-        todos.forEach(function (t) { if (t.img) imgById[t.id] = t.img; });
+        var valid = remote && Array.isArray(remote.items) && typeof remote.t === "number";
+        // 云端还没有数据：把本地这份先传上去
+        if (!valid) {
+          if (!meta.seeded && todos.length) { meta.seeded = true; meta.updatedAt = Date.now(); setSyncMeta(meta); pushSync(); }
+          showSyncState("已同步");
+          return;
+        }
+        // 第一次用自动同步：两边的东西并在一起，不丢
+        if (!meta.seeded) {
+          var imgById = {};
+          todos.forEach(function (t) { if (t.img) imgById[t.id] = t.img; });
+          todos = firstMerge(todos, remote.items.map(normItem));
+          todos.forEach(function (t) { if (imgById[t.id]) t.img = imgById[t.id]; });
+          meta.seeded = true; meta.updatedAt = Date.now(); setSyncMeta(meta);
+          try { localStorage.setItem(KEY, JSON.stringify(todos)); } catch (e) {}
+          render(); pushSync();
+          return;
+        }
+        if (remote.t <= (meta.updatedAt || 0)) { showSyncState("已同步"); return; }
+        var imgMap = {};
+        todos.forEach(function (t) { if (t.img) imgMap[t.id] = t.img; });
         todos = remote.items.map(function (r) {
-          var o = { id: r.id, title: r.title, note: r.note || "", due: r.due || "", cat: r.cat || "", done: !!r.done };
-          if (r.doneAt) o.doneAt = r.doneAt;
-          if (imgById[r.id]) o.img = imgById[r.id];
+          var o = normItem(r);
+          if (imgMap[r.id]) o.img = imgMap[r.id];
           return o;
         });
         meta.updatedAt = remote.t; setSyncMeta(meta);
         try { localStorage.setItem(KEY, JSON.stringify(todos)); } catch (e) {}
         render(); showSyncState("已同步");
       })
-      .catch(function () {});
+      .catch(function () { showSyncState("没连上网，等会儿再同步"); });
   }
-
   // ---------- 小工具 ----------
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function pad(n) { return n < 10 ? "0" + n : "" + n; }

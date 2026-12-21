@@ -213,14 +213,61 @@
     #printArea .p-img img { max-width: 110px; max-height: 80px; display: block; margin-top: 4px; }
     #printArea .p-note { font-size: 11px; color: #555; }
   }
+
+  /* 口令门 */
+  #gate{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9999;background:#f3ede7;display:flex;align-items:center;justify-content:center;padding:24px}
+  #gate .gatebox{width:100%;max-width:340px;text-align:center}
+  #gate h1{font-size:24px;letter-spacing:2px;margin:0 0 6px}
+  #gate p{color:#9a8f82;font-size:13px;margin:0 0 18px}
+  #gate input{width:100%;padding:10px 12px;border:1px solid #d9cdbf;border-radius:8px;background:#fff;font-size:16px;letter-spacing:4px;text-align:center;outline:none}
+  #gate input:focus{border-color:#c4674b}
+  #gate button{margin-top:14px;width:100%;padding:10px;background:#c4674b;border-color:#c4674b;color:#fff;font-size:15px;border-radius:8px}
+  #gateErr{margin-top:10px;min-height:18px;color:#c4674b;font-size:13px}
 </style>
 </head>
 <body>
+<div id="gate">
+  <div class="gatebox">
+    <h1>我的待办</h1>
+    <p>先对一下口令</p>
+    <input id="gateInput" type="password" autocomplete="off" placeholder="口令">
+    <button id="gateBtn">开 门</button>
+    <div id="gateErr"></div>
+  </div>
+</div>
+<script>
+(function () {
+  var GATE_KEY = "todo_gate_ok";
+  var CODE = [100, 100, 108];
+  var g = document.getElementById("gate");
+  var inp = document.getElementById("gateInput");
+  var btn = document.getElementById("gateBtn");
+  var err = document.getElementById("gateErr");
+  function unlock() {
+    g.style.display = "none";
+    document.documentElement.style.overflow = "";
+  }
+  if (localStorage.getItem(GATE_KEY) === "1") { unlock(); return; }
+  document.documentElement.style.overflow = "hidden";
+  function check() {
+    var v = (inp.value || "").trim().toLowerCase();
+    var ok = v.length === CODE.length;
+    if (ok) for (var i = 0; i < CODE.length; i++) if (v.charCodeAt(i) !== CODE[i]) ok = false;
+    if (ok) { try { localStorage.setItem(GATE_KEY, "1"); } catch (e) {} unlock(); }
+    else { err.textContent = "口令不对"; inp.value = ""; inp.focus(); }
+  }
+  btn.onclick = check;
+  inp.onkeydown = function (e) { if (e.key === "Enter") check(); };
+  setTimeout(function () { inp.focus(); }, 60);
+})();
+</script>
+
 <div class="wrap">
   <header class="no-print">
     <div>
       <h1>我的待办</h1>
       <div class="sub" id="todayLine"></div>
+      <div class="sub" id="syncState" style="font-size:12px;opacity:.75"></div>
     </div>
     <div class="tools">
       <button id="btnNotify">开启提醒</button>
@@ -327,6 +374,75 @@
     } catch (e) {
       alert("存不进去了。图片占的地方可能满了，删掉一些带图的待办再试。");
     }
+    schedulePush();
+  }
+
+  // ---------- 自动同步 ----------
+  var SYNC_KEY = "huawuyu-todo-5d9664a833eda511";
+  var SYNC_URL = "https://textdb.online/" + SYNC_KEY;
+  var SYNC_UPD = "https://textdb.online/update";
+  var SYNC_META = "todo_sync_v1";
+  var pushing = false, pendingPush = false, pushTimer = null;
+
+  function syncMeta() {
+    try { return JSON.parse(localStorage.getItem(SYNC_META) || "{}"); } catch (e) { return {}; }
+  }
+  function setSyncMeta(m) {
+    try { localStorage.setItem(SYNC_META, JSON.stringify(m)); } catch (e) {}
+  }
+  function plainItems() {
+    return todos.map(function (t) {
+      return { id: t.id, title: t.title, note: t.note || "", due: t.due || "", cat: t.cat || "", done: !!t.done, doneAt: t.doneAt || "" };
+    });
+  }
+  function showSyncState(msg) {
+    var el = document.getElementById("syncState");
+    if (el) el.textContent = msg;
+  }
+  function pushSync() {
+    if (pushing) { pendingPush = true; return; }
+    pushing = true;
+    var meta = syncMeta();
+    var body = new URLSearchParams();
+    body.set("key", SYNC_KEY);
+    body.set("value", JSON.stringify({ t: meta.updatedAt || Date.now(), items: plainItems() }));
+    fetch(SYNC_UPD, { method: "POST", body: body })
+      .then(function (r) { return r.text(); })
+      .then(function () {
+        pushing = false;
+        showSyncState("已同步");
+        if (pendingPush) { pendingPush = false; pushSync(); }
+      })
+      .catch(function () { pushing = false; showSyncState("没连上网，等会儿再同步"); });
+  }
+  function schedulePush() {
+    var meta = syncMeta(); meta.updatedAt = Date.now(); setSyncMeta(meta);
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(pushSync, 1200);
+  }
+  function pullSync() {
+    if (pushing || pendingPush) return;
+    fetch(SYNC_URL + "?x=" + Date.now())
+      .then(function (r) { return r.text(); })
+      .then(function (txt) {
+        var remote;
+        try { remote = JSON.parse(txt); } catch (e) { return; }
+        if (!remote || !remote.items || typeof remote.t !== "number") return;
+        var meta = syncMeta();
+        if (remote.t <= (meta.updatedAt || 0)) return;
+        var imgById = {};
+        todos.forEach(function (t) { if (t.img) imgById[t.id] = t.img; });
+        todos = remote.items.map(function (r) {
+          var o = { id: r.id, title: r.title, note: r.note || "", due: r.due || "", cat: r.cat || "", done: !!r.done };
+          if (r.doneAt) o.doneAt = r.doneAt;
+          if (imgById[r.id]) o.img = imgById[r.id];
+          return o;
+        });
+        meta.updatedAt = remote.t; setSyncMeta(meta);
+        try { localStorage.setItem(KEY, JSON.stringify(todos)); } catch (e) {}
+        render(); showSyncState("已同步");
+      })
+      .catch(function () {});
   }
 
   // ---------- 小工具 ----------
@@ -1026,6 +1142,9 @@
     };
 
     render();
+    pullSync();
+    setInterval(function () { pullSync(); }, 20000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) pullSync(); });
     setInterval(function () { tick(); render(); }, 30000);
     tick();
   }
